@@ -15,13 +15,17 @@ declare(strict_types=1);
  */
 
 use Rector\Config\RectorConfig;
+use Xoops\Rector\Rules\DeclareWrittenPropertyRector;
 use Xoops\Rector\Rules\MytsAddSlashesToDbEscapeRector;
 use Xoops\Rector\Rules\MytsHtmlSpecialCharsToNativeRector;
 use Xoops\Rector\Rules\RemoveDeadMytsStripSlashesRector;
+use Xoops\Rector\Rules\RequestLoopToNamedVariablesRector;
 use Xoops\Rector\Rules\ServerSuperglobalToXmfRequestRector;
 
 return static function (RectorConfig $rectorConfig): void {
     $rectorConfig->rules([
+        RequestLoopToNamedVariablesRector::class, // extract($_POST) → one Request call per variable
+        DeclareWrittenPropertyRector::class, // needs the core in withAutoloadPaths()
         RemoveDeadMytsStripSlashesRector::class,
         MytsAddSlashesToDbEscapeRector::class,
         MytsHtmlSpecialCharsToNativeRector::class,

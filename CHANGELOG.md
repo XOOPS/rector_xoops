@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `AssignmentBeforeOrExitRector`: `$result = $db->query($sql) || exit('Error');` stores only `true`, because `||`
+  binds tighter than `=`, so the code that reads `$result` gets no rows and no message appears. The rule writes
+  `($result = $db->query($sql)) || exit('Error');`. It covers `exit`/`die`, `throw`, `trigger_error()` and
+  `redirect_header()` on the right side, and leaves a call alone that is known to return a boolean. It is part of the
+  default set although the behaviour changes: the old line is always a mistake.
+- `WhileListFetchToRowVariableRector` and `ListFetchWithNullRowRector`: PHP 8.5 warns "Cannot use bool as array" when
+  the false of a fetch method is taken apart. That happened at the end of every `while (list($a) = $db->fetchRow($r))`
+  and at every `[$a] = $db->fetchRow($r);` without a row. The first rule takes the row apart inside the loop, the second
+  adds `?: [null]`. A loop stays as it is when one of its variables is read afterwards: it was null there, and would
+  now keep the last row.
+- `CriteriaElementInstanceofRector`: `is_subclass_of($criteria, 'criteriaelement')` becomes
+  `$criteria instanceof \CriteriaElement`.
+- `RequestLoopToNamedVariablesRector` (risky set): `extract($_POST)` and `foreach ($_POST as $k => $v) { ${$k} = $v; }`
+  become one `\Xmf\Request` line for each variable that the page uses. The loop stays where not all names can be seen.
+- `DeclareWrittenPropertyRector` (risky set): declares a property that a class writes but declares nowhere. It takes the
+  place of Rector's `CompleteDynamicPropertiesRector`, which Rector withdrew, and skips every class whose parent or
+  trait is not known.
+
+### Fixed
+
+- `BooleanLiteralStrictComparisonRector` changed every `== true`, `== false` and `== null`. A yes/no setting and a value
+  from the database are the number 1 or the text '1', never true, so `$helper->getConfig('x') === true` switched the
+  feature off without a message. The rule now fires only where a type that PHP itself enforces makes both forms equal.
+  **If you ran an earlier version, search your module for `=== true` and `true ===` next to `getConfig()`, `getVar()`
+  and `$xoopsModuleConfig`.**
+
 ## [1.0.0-alpha2] - 2026-10-29
 
 ### Fixed

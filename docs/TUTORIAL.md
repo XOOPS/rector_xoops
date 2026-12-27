@@ -131,7 +131,7 @@ vendor/bin/rector process /path/to/htdocs/modules/news \
 
 ## 3. Rule reference (what each rule is for)
 
-There are **25 custom rules** in `src/Rules/` plus several **configured built-in** Rector rules. The
+There are **31 custom rules** in `src/Rules/` plus several **configured built-in** Rector rules. The
 **default set** (`config/sets/xoops.php`) registers the behaviour-preserving ones; the **risky set**
 (`config/sets/xoops-risky.php`) the behaviour-changing ones. For the exact, authoritative list, read
 the two set files — this section explains them by domain.
@@ -146,6 +146,7 @@ returns bool). `quoteString()` → `quote()`. The legacy `mysql_*` / `mysqli_*` 
 | `MysqlFunctionToXoopsDbRector` | `mysql_query("SELECT …")` → `$GLOBALS['xoopsDB']->query(…)`; `mysql_query("UPDATE …")` → `…->exec(…)`; `mysqli_error($link)` → `…->error()` | Routes `*_query` to `query`/`exec` by the **SQL keyword**; drops the `$link` arg for connection-first `mysqli_*`. |
 | `QueryFToQueryOrExecRector` | `$db->queryF("SELECT …")` → `$db->query(…)`; `$db->queryF('DELETE FROM ' . $db->prefix('x'))` → `$db->exec(…)` | Same keyword routing for explicit `queryF()`, read through concatenation, interpolation, `sprintf()` and `$sql` assignments in the same scope. SQL it cannot classify stays `queryF()`. A flat `queryF`→`exec` would break SELECTs. |
 | `MysqlSelectDbToXoopsDbRector` | `mysql_select_db($n)` → `mysqli_select_db($GLOBALS['xoopsDB']->conn, $n)` | Fixes a removed PHP-7 function. |
+| `AssignmentBeforeOrExitRector` | `$result = $db->query($sql) \|\| exit('Error');` → `($result = $db->query($sql)) \|\| exit('Error');` | Repairs a mistake: without the parentheses `$result` is only `true` and lists stay empty without a message. Only whole statements with a call on the left and `exit`/`die`, `throw`, `trigger_error()` or `redirect_header()` on the right; calls that return a boolean are left alone. |
 | `HandlerConstructorDbTypeRector` | `function __construct($db)` → `function __construct(\XoopsDatabase $db)`; `$db = null` → `?\XoopsDatabase $db = null` | **Only** on classes extending `XoopsPersistableObjectHandler`/`XoopsObjectHandler` (matches the parent signature). |
 | built-in `RenameMethodRector` (typed) | `XoopsMySQLDatabase`/`XoopsDatabase::quoteString()` → `quote()`; `XoopsObject::makeTareaData4Show()` → `displayTarea()` | Configured in the set. |
 
@@ -163,7 +164,9 @@ The SQL keyword classification is shared via the `Xoops\Rector\Support\SqlKeywor
 | `DropReferenceFromAssignmentRector` | `$x =& foo()` / `=& new` / `=& Class::m()` → `$x = …` (call/`new` RHS only) |
 | `StaticStringCallableToArrayRector` | `'static::m'` → `[static::class, 'm']` (PHP 8.5) |
 | `AddAllowedClassesToUnserializeRector` | `unserialize($x)` → `unserialize($x, ['allowed_classes' => false])`, only where the result is used solely in `is_array()` and truthiness tests (a stored object, even inside an array or as an `ArrayObject`, would come back as `__PHP_Incomplete_Class`) |
-| `BooleanLiteralStrictComparisonRector` | `== true/false/null` → `=== …` (both directions) |
+| `BooleanLiteralStrictComparisonRector` | `== true/false/null` → `=== …` (both directions), only where the native type of the other side makes both forms equal: a boolean, or an object. `getConfig()`, `getVar()` and untyped values stay loose, because they are 1 or '1' and never true |
+| `WhileListFetchToRowVariableRector` | `while (list($a, $b) = $db->fetchRow($r)) {` → `while ($row = $db->fetchRow($r)) { list($a, $b) = $row;` (PHP 8.5 warns when false is taken apart); not where `$a` or `$b` is read after the loop, because it is null there |
+| `ListFetchWithNullRowRector` | `[$a, $b] = $db->fetchRow($r);` → `[$a, $b] = $db->fetchRow($r) ?: [null, null];` |
 | built-in `MultiDirnameRector` | `dirname(dirname(dirname(__DIR__)))` → `dirname(__DIR__, 3)` |
 | built-in `AbsolutizeRequireAndIncludePathRector` | `require './foo.php'` → `require __DIR__ . '/foo.php'` |
 
@@ -177,6 +180,7 @@ The SQL keyword classification is shared via the `Xoops\Rector\Support\SqlKeywor
 | built-in `RenameFunctionRector` | `xoops_gethandler`→`xoops_getHandler`, `xoops_getmodulehandler`→`xoops_getModuleHandler`, `set_errorHandler`→`set_error_handler`, `restore_errorHandler`→`restore_error_handler`, `set_exceptionHandler`→`set_exception_handler` |
 | `LegacyCoreCallRector` | `xoops_refcheck()`→`$GLOBALS['xoopsSecurity']->checkReferer()`, `Database::getInstance()`→`\XoopsDatabaseFactory::getDatabaseConnection()` |
 | `GetLinkedUnameFromIdRector` | `xoops_getLinkedUnameFromId($uid)`→`\XoopsUserUtility::getUnameFromId($uid, false, true)` after an inserted `\xoops_load('XoopsUserUtility');`, only when the call is the whole statement value (the statement, an assignment's right side, a single `echo` argument or the `return` value) |
+| `CriteriaElementInstanceofRector` | `is_subclass_of($criteria, 'criteriaelement')` → `$criteria instanceof \CriteriaElement` |
 | `XoopsLoadAliasRector` | `xoops_load('cache')`→`xoops_load('xoopscache')`, and the other seven short names the core maps (`uploader`, `utility`, `captcha`, `file`, `model`, `calendar`, `userutility`); only for the `core`/`class` types |
 
 ### 3.4 MyTextSanitizer & Smarty (method renames)
@@ -221,6 +225,8 @@ These ship in `XoopsSetList::XOOPS_RISKY` because they change runtime values/out
 | Rule | Before → After | Why it's risky |
 |---|---|---|
 | `ServerSuperglobalToXmfRequestRector` *(configurable)* | `$_SERVER['HTTP_REFERER']` → `\Xmf\Request::getString('HTTP_REFERER', '', 'SERVER')` | raw → filtered |
+| `RequestLoopToNamedVariablesRector` | `foreach ($_POST as $k => $v) { ${$k} = $v; }`, `extract($_POST)` → `$title = \Xmf\Request::getText('title', $title ?? '', 'POST');` for each variable in use | values are trimmed; an included template or file may use a name that the rule cannot see; choose `getInt()`, `getCmd()` or `getString()` yourself where the value is no free text |
+| `DeclareWrittenPropertyRector` | `$this->total = 0;` without a declaration → adds `public $total;` | a child class that declares it as protected, private or typed stops with a fatal error. Give Rector the core with `withAutoloadPaths()`, otherwise classes with an unknown parent are skipped |
 | `RemoveDeadMytsStripSlashesRector` | `$myts->stripSlashesGPC($x)` → `$x` | no-op on 7.4+, but depends on the MyTS build |
 | `MytsAddSlashesToDbEscapeRector` | `$myts->addSlashes($x)` → `$GLOBALS['xoopsDB']->escape($x)` | only valid in a SQL context |
 | `MytsHtmlSpecialCharsToNativeRector` | `$myts->htmlSpecialChars($x)` → `htmlspecialchars($x, ENT_QUOTES \| ENT_SUBSTITUTE, _CHARSET)` | may change entity handling |
