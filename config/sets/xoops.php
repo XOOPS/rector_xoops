@@ -23,6 +23,7 @@ use Rector\Renaming\ValueObject\MethodCallRename;
 use Xoops\Rector\Rules\AddAllowedClassesToUnserializeRector;
 use Xoops\Rector\Rules\AssignmentBeforeOrExitRector;
 use Xoops\Rector\Rules\BooleanLiteralStrictComparisonRector;
+use Xoops\Rector\Rules\CriteriaElementInstanceofRector;
 use Xoops\Rector\Rules\DropReferenceFromAssignmentRector;
 use Xoops\Rector\Rules\GetLinkedUnameFromIdRector;
 use Xoops\Rector\Rules\GetMagicQuotesGpcToFalseRector;
@@ -30,6 +31,7 @@ use Xoops\Rector\Rules\GlobalXoopsOptionRector;
 use Xoops\Rector\Rules\HandlerConstructorDbTypeRector;
 use Xoops\Rector\Rules\KernelIncludePathRector;
 use Xoops\Rector\Rules\LegacyCoreCallRector;
+use Xoops\Rector\Rules\ListFetchWithNullRowRector;
 use Xoops\Rector\Rules\MysqlFunctionToXoopsDbRector;
 use Xoops\Rector\Rules\MysqlSelectDbToXoopsDbRector;
 use Xoops\Rector\Rules\NewModuleAdminToXmfRector;
@@ -41,6 +43,7 @@ use Xoops\Rector\Rules\RenameMethodWithAddedFirstArgRector;
 use Xoops\Rector\Rules\SessionIsRegisteredToIssetRector;
 use Xoops\Rector\Rules\StaticStringCallableToArrayRector;
 use Xoops\Rector\Rules\UniqidMtRandStrictRector;
+use Xoops\Rector\Rules\WhileListFetchToRowVariableRector;
 use Xoops\Rector\Rules\XoopsLoadAliasRector;
 
 return static function (RectorConfig $rectorConfig): void {
@@ -51,6 +54,9 @@ return static function (RectorConfig $rectorConfig): void {
         // Custom XOOPS rules.
         DropReferenceFromAssignmentRector::class,
         AssignmentBeforeOrExitRector::class, // $r = $db->query() || exit() kept only true
+        WhileListFetchToRowVariableRector::class, // PHP 8.5 warns when false is taken apart
+        ListFetchWithNullRowRector::class, // the same for a single row
+        CriteriaElementInstanceofRector::class,
         MysqlFunctionToXoopsDbRector::class,
         QueryFToQueryOrExecRector::class,
         BooleanLiteralStrictComparisonRector::class,

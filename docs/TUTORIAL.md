@@ -164,7 +164,9 @@ The SQL keyword classification is shared via the `Xoops\Rector\Support\SqlKeywor
 | `DropReferenceFromAssignmentRector` | `$x =& foo()` / `=& new` / `=& Class::m()` → `$x = …` (call/`new` RHS only) |
 | `StaticStringCallableToArrayRector` | `'static::m'` → `[static::class, 'm']` (PHP 8.5) |
 | `AddAllowedClassesToUnserializeRector` | `unserialize($x)` → `unserialize($x, ['allowed_classes' => false])`, only where the result is used solely in `is_array()` and truthiness tests (a stored object, even inside an array or as an `ArrayObject`, would come back as `__PHP_Incomplete_Class`) |
-| `BooleanLiteralStrictComparisonRector` | `== true/false/null` → `=== …` (both directions) |
+| `BooleanLiteralStrictComparisonRector` | `== true/false/null` → `=== …` (both directions), only where the native type of the other side makes both forms equal: a boolean, or an object. `getConfig()`, `getVar()` and untyped values stay loose, because they are 1 or '1' and never true |
+| `WhileListFetchToRowVariableRector` | `while (list($a, $b) = $db->fetchRow($r)) {` → `while ($row = $db->fetchRow($r)) { list($a, $b) = $row;` (PHP 8.5 warns when false is taken apart) |
+| `ListFetchWithNullRowRector` | `[$a, $b] = $db->fetchRow($r);` → `[$a, $b] = $db->fetchRow($r) ?: [null, null];` |
 | built-in `MultiDirnameRector` | `dirname(dirname(dirname(__DIR__)))` → `dirname(__DIR__, 3)` |
 | built-in `AbsolutizeRequireAndIncludePathRector` | `require './foo.php'` → `require __DIR__ . '/foo.php'` |
 
@@ -178,6 +180,7 @@ The SQL keyword classification is shared via the `Xoops\Rector\Support\SqlKeywor
 | built-in `RenameFunctionRector` | `xoops_gethandler`→`xoops_getHandler`, `xoops_getmodulehandler`→`xoops_getModuleHandler`, `set_errorHandler`→`set_error_handler`, `restore_errorHandler`→`restore_error_handler`, `set_exceptionHandler`→`set_exception_handler` |
 | `LegacyCoreCallRector` | `xoops_refcheck()`→`$GLOBALS['xoopsSecurity']->checkReferer()`, `Database::getInstance()`→`\XoopsDatabaseFactory::getDatabaseConnection()` |
 | `GetLinkedUnameFromIdRector` | `xoops_getLinkedUnameFromId($uid)`→`\XoopsUserUtility::getUnameFromId($uid, false, true)` after an inserted `\xoops_load('XoopsUserUtility');`, only when the call is the whole statement value (the statement, an assignment's right side, a single `echo` argument or the `return` value) |
+| `CriteriaElementInstanceofRector` | `is_subclass_of($criteria, 'criteriaelement')` → `$criteria instanceof \CriteriaElement` |
 | `XoopsLoadAliasRector` | `xoops_load('cache')`→`xoops_load('xoopscache')`, and the other seven short names the core maps (`uploader`, `utility`, `captcha`, `file`, `model`, `calendar`, `userutility`); only for the `core`/`class` types |
 
 ### 3.4 MyTextSanitizer & Smarty (method renames)
@@ -222,6 +225,8 @@ These ship in `XoopsSetList::XOOPS_RISKY` because they change runtime values/out
 | Rule | Before → After | Why it's risky |
 |---|---|---|
 | `ServerSuperglobalToXmfRequestRector` *(configurable)* | `$_SERVER['HTTP_REFERER']` → `\Xmf\Request::getString('HTTP_REFERER', '', 'SERVER')` | raw → filtered |
+| `RequestLoopToNamedVariablesRector` | `foreach ($_POST as $k => $v) { ${$k} = $v; }`, `extract($_POST)` → `$title = \Xmf\Request::getText('title', $title ?? '', 'POST');` for each variable in use | values are trimmed; an included template or file may use a name that the rule cannot see; choose `getInt()`, `getCmd()` or `getString()` yourself where the value is no free text |
+| `DeclareWrittenPropertyRector` | `$this->total = 0;` without a declaration → adds `public $total;` | a child class that declares it as protected, private or typed stops with a fatal error. Give Rector the core with `withAutoloadPaths()`, otherwise classes with an unknown parent are skipped |
 | `RemoveDeadMytsStripSlashesRector` | `$myts->stripSlashesGPC($x)` → `$x` | no-op on 7.4+, but depends on the MyTS build |
 | `MytsAddSlashesToDbEscapeRector` | `$myts->addSlashes($x)` → `$GLOBALS['xoopsDB']->escape($x)` | only valid in a SQL context |
 | `MytsHtmlSpecialCharsToNativeRector` | `$myts->htmlSpecialChars($x)` → `htmlspecialchars($x, ENT_QUOTES \| ENT_SUBSTITUTE, _CHARSET)` | may change entity handling |
