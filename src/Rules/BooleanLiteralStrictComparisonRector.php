@@ -5,25 +5,31 @@ declare(strict_types=1);
 namespace Xoops\Rector\Rules;
 
 use PhpParser\Node;
+use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\BinaryOp\Equal;
 use PhpParser\Node\Expr\BinaryOp\Identical;
 use PhpParser\Node\Expr\BinaryOp\NotEqual;
 use PhpParser\Node\Expr\BinaryOp\NotIdentical;
 use PhpParser\Node\Expr\ConstFetch;
+use PHPStan\Type\ObjectType;
+use PHPStan\Type\Type;
+use PHPStan\Type\UnionType;
 use Rector\Rector\AbstractRector;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
 use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 
 /**
- * Forces strict comparison for boolean and null literals:
+ * Forces strict comparison with true, false and null, but only where the result stays the same:
  *
- *   $x == true   →  $x === true
- *   $x == false  →  $x === false
- *   $x == null   →  $x === null
- *   $x != true   →  $x !== true
+ *   $x == true   →  $x === true    when $x is a boolean
+ *   $x == false  →  $x === false   when $x is a boolean or an object
+ *   $x == null   →  $x === null    when $x is null or an object
  *
- * ...and the mirrored forms (true == $x, etc.). Catches the most common
- * loose-comparison mistakes in legacy XOOPS code.
+ * ...and the forms with != and with the literal on the left side.
+ *
+ * Any other comparison stays as it is. A yes/no setting (`$helper->getConfig('x') == true`) and a value from the
+ * database are the number 1 or the text '1', never true: with `===` the condition is never met, and the feature is
+ * switched off without a message. Only types that PHP itself enforces count here, not the ones in doc comments.
  *
  * @license GPL-2.0-or-later
  */
@@ -40,7 +46,13 @@ final class BooleanLiteralStrictComparisonRector extends AbstractRector
             return null;
         }
 
-        if (!$this->isBoolOrNullLiteral($node->left) && !$this->isBoolOrNullLiteral($node->right)) {
+        $literal = $this->literalName($node->right);
+        $other = $node->left;
+        if ($literal === null) {
+            $literal = $this->literalName($node->left);
+            $other = $node->right;
+        }
+        if ($literal === null || !$this->isSafe($this->getNativeType($other), $literal)) {
             return null;
         }
 
@@ -51,31 +63,47 @@ final class BooleanLiteralStrictComparisonRector extends AbstractRector
             : new NotIdentical($node->left, $node->right);
     }
 
-    private function isBoolOrNullLiteral(Node $node): bool
+    private function literalName(Expr $expr): ?string
     {
-        if (!$node instanceof ConstFetch) {
-            return false;
+        $name = $expr instanceof ConstFetch ? strtolower((string) $expr->name) : '';
+
+        return in_array($name, ['true', 'false', 'null'], true) ? $name : null;
+    }
+
+    private function isSafe(Type $type, string $literal): bool
+    {
+        foreach ($type instanceof UnionType ? $type->getTypes() : [$type] as $part) {
+            $safe = match ($literal) {
+                'true' => $part->isBoolean()->yes(),
+                'false' => $part->isBoolean()->yes() || $this->isPlainObject($part),
+                default => $part->isNull()->yes() || $this->isPlainObject($part),
+            };
+            if (!$safe) {
+                return false;
+            }
         }
 
-        $name = strtolower((string) $node->name);
+        return true;
+    }
 
-        return in_array($name, ['true', 'false', 'null'], true);
+    /** An empty SimpleXMLElement is the one object that is loosely equal to false and null. */
+    private function isPlainObject(Type $type): bool
+    {
+        return $type->getObjectClassNames() !== [] && (new ObjectType('SimpleXMLElement'))->isSuperTypeOf($type)->no();
     }
 
     public function getRuleDefinition(): RuleDefinition
     {
         return new RuleDefinition(
-            'Forces strict comparison (===, !==) when comparing against true/false/null literals.',
+            'Forces strict comparison (===, !==) with true, false and null where the type of the other side is known to allow it.',
             [new CodeSample(
                 <<<'CODE'
-if ($result == true) {}
-if ($value != null) {}
-if (false == $flag) {}
+if (is_file($file) == true) {}
+if ($helper->getConfig('active') == true) {}
 CODE,
                 <<<'CODE'
-if ($result === true) {}
-if ($value !== null) {}
-if (false === $flag) {}
+if (is_file($file) === true) {}
+if ($helper->getConfig('active') == true) {}
 CODE
             )]
         );
