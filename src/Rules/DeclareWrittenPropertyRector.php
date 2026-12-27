@@ -11,6 +11,10 @@ use PhpParser\Node\Expr\ArrayDimFetch;
 use PhpParser\Node\Expr\Assign;
 use PhpParser\Node\Expr\AssignOp;
 use PhpParser\Node\Expr\AssignRef;
+use PhpParser\Node\Expr\PostDec;
+use PhpParser\Node\Expr\PostInc;
+use PhpParser\Node\Expr\PreDec;
+use PhpParser\Node\Expr\PreInc;
 use PhpParser\Node\Expr\PropertyFetch;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Identifier;
@@ -93,7 +97,9 @@ final class DeclareWrittenPropertyRector extends AbstractRector
             if ($inner instanceof ClassLike || $inner instanceof Function_) {
                 return NodeVisitor::DONT_TRAVERSE_CHILDREN; // another $this
             }
-            if ($inner instanceof Assign || $inner instanceof AssignOp || $inner instanceof AssignRef) {
+            if ($inner instanceof Assign || $inner instanceof AssignOp || $inner instanceof AssignRef
+                || $inner instanceof PreInc || $inner instanceof PostInc || $inner instanceof PreDec || $inner instanceof PostDec
+            ) {
                 $name = $this->ownPropertyName($inner->var);
                 if ($name !== null) {
                     $names[$name] = $name;

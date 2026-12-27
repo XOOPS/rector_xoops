@@ -34,4 +34,19 @@ function d($settings)
     echo $title;
 }
 
+function e()
+{
+    global $title;
+    extract($_POST);
+}
+
+function f()
+{
+    foreach ($_POST as $k => $v) {
+        ${$k} = $v;
+    }
+
+    return $k . $title;
+}
+
 ?>

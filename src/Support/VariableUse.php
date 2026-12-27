@@ -79,6 +79,8 @@ final class VariableUse extends NodeVisitorAbstract
     private array $targets = [];
     /** @var list<int> end of each block around the current node: a value set in a block counts only up to its end */
     private array $blockEnds = [];
+    /** A function that fills a global variable hands the value to code that cannot be seen here. */
+    private bool $hasGlobals = false;
     /** Position of the last statement that may use variables that cannot be seen here. */
     private int $lastUnknown = -1;
 
@@ -102,11 +104,30 @@ final class VariableUse extends NodeVisitorAbstract
      */
     public function namesFilledAt(int $position): ?array
     {
-        if ($this->lastUnknown > $position) {
+        if ($this->lastUnknown > $position || $this->hasGlobals) {
             return null;
         }
 
         return array_values(array_filter(array_keys($this->reads), fn (string $name): bool => $this->isFilledAt($name, $position)));
+    }
+
+    /** Is the value that the variable has at this position read later? Also true when that cannot be seen. */
+    public function isReadAfter(string $name, int $position): bool
+    {
+        return $this->lastUnknown > $position || $this->readsOfValueAt($name, $position) !== [];
+    }
+
+    /** @return array<int> reads after the position that no later write covers */
+    private function readsOfValueAt(string $name, int $position): array
+    {
+        $reads = array_filter($this->reads[$name] ?? [], static fn (int $read): bool => $read > $position);
+        foreach ($this->writes[$name] ?? [] as [$written, , $until]) {
+            if ($written > $position) {
+                $reads = array_filter($reads, static fn (int $read): bool => $read <= $written || $read > $until);
+            }
+        }
+
+        return $reads;
     }
 
     private function isFilledAt(string $name, int $position): bool
@@ -114,20 +135,13 @@ final class VariableUse extends NodeVisitorAbstract
         if (isset($this->objects[$name]) || preg_match(self::FROM_HEADER, $name) === 1) {
             return false;
         }
-        $reads = array_filter($this->reads[$name], static fn (int $read): bool => $read > $position);
-        if ($reads === []) {
-            return false;
-        }
-        foreach ($this->writes[$name] ?? [] as [$written, $plain, $until]) {
+        foreach ($this->writes[$name] ?? [] as [$written, $plain]) {
             if ($written < $position && !$plain) {
                 return false; // the page computed it; the request must not replace it
             }
-            if ($written > $position) { // reads that get this value
-                $reads = array_filter($reads, static fn (int $read): bool => $read <= $written || $read > $until);
-            }
         }
 
-        return $reads !== [];
+        return $this->readsOfValueAt($name, $position) !== [];
     }
 
     public function enterNode(Node $node): ?int
@@ -163,10 +177,7 @@ final class VariableUse extends NodeVisitorAbstract
             $node instanceof Assign => $this->assign($node),
             $node instanceof Foreach_ => $this->loop($node),
             $node instanceof AssignRef => $this->write([$node->var], $node->getEndFilePos()),
-            $node instanceof Global_, $node instanceof Static_ => $this->write(
-                (new NodeFinder())->findInstanceOf($node->vars, Variable::class),
-                $node->getEndFilePos()
-            ),
+            $node instanceof Global_, $node instanceof Static_ => $this->declare($node),
             $node instanceof Unset_ => $this->write($node->vars, -1, true),
             $node instanceof Isset_ => $this->mark($node->vars, $this->asked),
             $node instanceof ArrayDimFetch => $this->mark([$node->var], $this->arrays),
@@ -206,9 +217,26 @@ final class VariableUse extends NodeVisitorAbstract
         return get_object_vars($node)['stmts'] ?? null;
     }
 
+    private function declare(Global_|Static_ $node): void
+    {
+        $variables = (new NodeFinder())->findInstanceOf($node->vars, Variable::class);
+        $this->write($variables, $node->getEndFilePos());
+        if ($node instanceof Global_ && !$this->isScript) {
+            foreach ($variables as $variable) {
+                if (!is_string($variable->name) || preg_match(self::FROM_HEADER, $variable->name) !== 1) {
+                    $this->hasGlobals = true;
+                }
+                $this->read($variable, PHP_INT_MAX);
+            }
+        }
+    }
+
     private function assign(Assign $assign): void
     {
         $end = $assign->getEndFilePos();
+        if ($assign->expr instanceof ConstFetch && $assign->expr->name->toLowerString() === 'null') {
+            $this->mark([$assign->var], $this->asked); // null means "not sent" to this page
+        }
         if ($assign->var instanceof List_ || $assign->var instanceof Array_) {
             $this->write((new NodeFinder())->findInstanceOf($assign->var, Variable::class), $end);
         } elseif ($assign->var instanceof Variable) {

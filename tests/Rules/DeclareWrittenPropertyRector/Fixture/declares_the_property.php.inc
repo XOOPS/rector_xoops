@@ -17,6 +17,7 @@ class WrittenChild extends WrittenParent
         $this->known = 1;
         $this->total = 2;
         $this->db = $db;
+        ++$this->count;
         $this->rows[] = 3;
         $this->map['a']['b'] = 4;
         $other = new class {
@@ -45,6 +46,7 @@ class WrittenChild extends WrittenParent
     public const LIMIT = 5;
     private $total;
     public $db;
+    public $count;
     public $rows;
     public $map;
 
@@ -53,6 +55,7 @@ class WrittenChild extends WrittenParent
         $this->known = 1;
         $this->total = 2;
         $this->db = $db;
+        ++$this->count;
         $this->rows[] = 3;
         $this->map['a']['b'] = 4;
         $other = new class {

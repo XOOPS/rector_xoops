@@ -17,7 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `WhileListFetchToRowVariableRector` and `ListFetchWithNullRowRector`: PHP 8.5 warns "Cannot use bool as array" when
   the false of a fetch method is taken apart. That happened at the end of every `while (list($a) = $db->fetchRow($r))`
   and at every `[$a] = $db->fetchRow($r);` without a row. The first rule takes the row apart inside the loop, the second
-  adds `?: [null]`. Both keep the values as they were.
+  adds `?: [null]`. A loop stays as it is when one of its variables is read afterwards: it was null there, and would
+  now keep the last row.
 - `CriteriaElementInstanceofRector`: `is_subclass_of($criteria, 'criteriaelement')` becomes
   `$criteria instanceof \CriteriaElement`.
 - `RequestLoopToNamedVariablesRector` (risky set): `extract($_POST)` and `foreach ($_POST as $k => $v) { ${$k} = $v; }`

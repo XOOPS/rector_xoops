@@ -18,6 +18,14 @@ function unused()
     return strlen('x');
 }
 
+function keepsNull()
+{
+    $style = null;
+    extract($_POST);
+
+    return $style === null;
+}
+
 function branches($id)
 {
     extract($_POST);
@@ -50,6 +58,16 @@ function unused()
     }
 
     return strlen('x');
+}
+
+function keepsNull()
+{
+    $style = null;
+    if (\Xmf\Request::hasVar('style', 'POST')) {
+        $style = \Xmf\Request::getText('style', '', 'POST');
+    }
+
+    return $style === null;
 }
 
 function branches($id)

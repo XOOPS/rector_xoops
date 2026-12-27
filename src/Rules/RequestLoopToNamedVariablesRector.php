@@ -41,7 +41,7 @@ use Xoops\Rector\Support\VariableUse;
  *   →  $title = \Xmf\Request::getText('title', $title ?? '', 'POST');
  *
  * The value is the raw text, trimmed, so nothing that the page stored so far is cut. Where the variable is used as
- * an array, or is given to a function of the module that may expect one, it is `getVar()` with the raw mask. Where the page asks `isset($name)`, the line stands inside
+ * an array, or is given to a function of the module that may expect one, it is `getVar()` with the raw mask. Where the page asks `isset($name)` or has set `$name = null`, the line stands inside
  * `if (\Xmf\Request::hasVar('name', 'POST'))`, so that the question keeps its meaning.
  *
  * Which names count: variables that the same function or script reads after the loop, also through `global` in its
@@ -100,7 +100,7 @@ final class RequestLoopToNamedVariablesRector extends AbstractRector
         $use = new VariableUse($stmts, $given, $isScript, fn (Node $node): bool => $this->source($node) !== null);
         foreach ($use->marked as $loop) {
             $names = $use->namesFilledAt($loop->getStartFilePos());
-            if ($names !== null && ($loop instanceof Foreach_ || $loop instanceof Expression)) {
+            if ($names !== null && ($loop instanceof Foreach_ || $loop instanceof Expression) && !$this->isLoopVariableRead($loop, $use)) {
                 $source = (string) $this->source($loop);
                 $this->replacements[$loop] = array_map(
                     fn (string $name): Stmt => $this->line($name, $source, isset($use->arrays[$name]), isset($use->arrays[$name]) || isset($use->handedOn[$name]), isset($use->asked[$name])),
@@ -108,6 +108,18 @@ final class RequestLoopToNamedVariablesRector extends AbstractRector
                 );
             }
         }
+    }
+
+    /** After the loop its own variables hold the last key and value; code that reads them needs the loop. */
+    private function isLoopVariableRead(Foreach_|Expression $loop, VariableUse $use): bool
+    {
+        foreach ($loop instanceof Foreach_ ? [$loop->keyVar, $loop->valueVar] : [] as $variable) {
+            if ($variable instanceof Variable && is_string($variable->name) && $use->isReadAfter($variable->name, $loop->getEndFilePos())) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function line(string $name, string $source, bool $array, bool $raw, bool $asked): Stmt

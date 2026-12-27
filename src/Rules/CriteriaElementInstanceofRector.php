@@ -17,7 +17,8 @@ use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
  * `is_subclass_of($criteria, 'criteriaelement')` → `$criteria instanceof \CriteriaElement`, also for `is_a()`.
  *
  * The class name in quotes is invisible to tools and is often written with wrong letters. `instanceof` is false
- * for null and for any other value that is no object, just as before.
+ * for null and for any other value that is no object. It is also true for a plain `CriteriaElement`, which nobody
+ * creates: it is the empty base class of `Criteria` and `CriteriaCompo`.
  *
  * @license GPL-2.0-or-later
  */

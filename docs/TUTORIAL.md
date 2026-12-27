@@ -165,7 +165,7 @@ The SQL keyword classification is shared via the `Xoops\Rector\Support\SqlKeywor
 | `StaticStringCallableToArrayRector` | `'static::m'` → `[static::class, 'm']` (PHP 8.5) |
 | `AddAllowedClassesToUnserializeRector` | `unserialize($x)` → `unserialize($x, ['allowed_classes' => false])`, only where the result is used solely in `is_array()` and truthiness tests (a stored object, even inside an array or as an `ArrayObject`, would come back as `__PHP_Incomplete_Class`) |
 | `BooleanLiteralStrictComparisonRector` | `== true/false/null` → `=== …` (both directions), only where the native type of the other side makes both forms equal: a boolean, or an object. `getConfig()`, `getVar()` and untyped values stay loose, because they are 1 or '1' and never true |
-| `WhileListFetchToRowVariableRector` | `while (list($a, $b) = $db->fetchRow($r)) {` → `while ($row = $db->fetchRow($r)) { list($a, $b) = $row;` (PHP 8.5 warns when false is taken apart) |
+| `WhileListFetchToRowVariableRector` | `while (list($a, $b) = $db->fetchRow($r)) {` → `while ($row = $db->fetchRow($r)) { list($a, $b) = $row;` (PHP 8.5 warns when false is taken apart); not where `$a` or `$b` is read after the loop, because it is null there |
 | `ListFetchWithNullRowRector` | `[$a, $b] = $db->fetchRow($r);` → `[$a, $b] = $db->fetchRow($r) ?: [null, null];` |
 | built-in `MultiDirnameRector` | `dirname(dirname(dirname(__DIR__)))` → `dirname(__DIR__, 3)` |
 | built-in `AbsolutizeRequireAndIncludePathRector` | `require './foo.php'` → `require __DIR__ . '/foo.php'` |
