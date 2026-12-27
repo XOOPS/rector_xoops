@@ -131,7 +131,7 @@ vendor/bin/rector process /path/to/htdocs/modules/news \
 
 ## 3. Rule reference (what each rule is for)
 
-There are **26 custom rules** in `src/Rules/` plus several **configured built-in** Rector rules. The
+There are **31 custom rules** in `src/Rules/` plus several **configured built-in** Rector rules. The
 **default set** (`config/sets/xoops.php`) registers the behaviour-preserving ones; the **risky set**
 (`config/sets/xoops-risky.php`) the behaviour-changing ones. For the exact, authoritative list, read
 the two set files — this section explains them by domain.

@@ -75,6 +75,12 @@ jobs:
               "Xoops\\Rector\\Rules\\RemoveDeadMytsStripSlashesRector",
               "Xoops\\Rector\\Rules\\MytsAddSlashesToDbEscapeRector",
               "Xoops\\Rector\\Rules\\MytsHtmlSpecialCharsToNativeRector",
+              "Xoops\\Rector\\Rules\\AssignmentBeforeOrExitRector",
+              "Xoops\\Rector\\Rules\\WhileListFetchToRowVariableRector",
+              "Xoops\\Rector\\Rules\\ListFetchWithNullRowRector",
+              "Xoops\\Rector\\Rules\\CriteriaElementInstanceofRector",
+              "Xoops\\Rector\\Rules\\RequestLoopToNamedVariablesRector",
+              "Xoops\\Rector\\Rules\\DeclareWrittenPropertyRector",
             ];
             foreach ($rules as $r) {
               if (!class_exists($r)) { fwrite(STDERR, "MISSING: $r\n"); exit(1); }
