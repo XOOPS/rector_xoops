@@ -21,6 +21,7 @@ use Rector\Renaming\Rector\FuncCall\RenameFunctionRector;
 use Rector\Renaming\Rector\MethodCall\RenameMethodRector;
 use Rector\Renaming\ValueObject\MethodCallRename;
 use Xoops\Rector\Rules\AddAllowedClassesToUnserializeRector;
+use Xoops\Rector\Rules\AssignmentBeforeOrExitRector;
 use Xoops\Rector\Rules\BooleanLiteralStrictComparisonRector;
 use Xoops\Rector\Rules\DropReferenceFromAssignmentRector;
 use Xoops\Rector\Rules\GetLinkedUnameFromIdRector;
@@ -49,6 +50,7 @@ return static function (RectorConfig $rectorConfig): void {
         AbsolutizeRequireAndIncludePathRector::class,
         // Custom XOOPS rules.
         DropReferenceFromAssignmentRector::class,
+        AssignmentBeforeOrExitRector::class, // $r = $db->query() || exit() kept only true
         MysqlFunctionToXoopsDbRector::class,
         QueryFToQueryOrExecRector::class,
         BooleanLiteralStrictComparisonRector::class,

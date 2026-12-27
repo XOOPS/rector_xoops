@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `AssignmentBeforeOrExitRector`: `$result = $db->query($sql) || exit('Error');` stores only `true`, because `||`
+  binds tighter than `=`, so the code that reads `$result` gets no rows and no message appears. The rule writes
+  `($result = $db->query($sql)) || exit('Error');`. It covers `exit`/`die`, `throw`, `trigger_error()` and
+  `redirect_header()` on the right side, and leaves a call alone that is known to return a boolean. It is part of the
+  default set although the behaviour changes: the old line is always a mistake.
+
 ## [1.0.0-alpha2] - 2026-10-29
 
 ### Fixed

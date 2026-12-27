@@ -79,7 +79,7 @@ the XOOPS rules even when invoked by a Rector binary installed elsewhere in the 
 
 ## What it does
 
-`xoops/rector-xoops` ships **25 custom rules** plus several configured built-in
+`xoops/rector-xoops` ships **26 custom rules** plus several configured built-in
 Rector rules, organised into two sets. The set is PHP-level-agnostic — your
 `rector.php` picks the PHP target (see *Install* above).
 
@@ -119,7 +119,7 @@ behaviour-preserving when the return value is captured), and the future Smarty 4
 ```
 composer.json                 package + PSR-4 autoload ("Xoops\Rector\\" => src/)
 src/Set/XoopsSetList.php       XoopsSetList::XOOPS → config/sets/xoops.php
-src/Rules/*.php                the 25 custom rule classes (one per file, Xoops\Rector\Rules\*)
+src/Rules/*.php                the 26 custom rule classes (one per file, Xoops\Rector\Rules\*)
 src/Support/*.php              shared detector traits (SqlKeywordDetector, MytsReceiverDetector)
 config/sets/xoops.php          the reusable rule set (no paths/PHP-sets)
 rector-xoops.php              standalone full-sweep config (php84 + example paths)

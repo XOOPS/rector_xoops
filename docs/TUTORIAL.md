@@ -131,7 +131,7 @@ vendor/bin/rector process /path/to/htdocs/modules/news \
 
 ## 3. Rule reference (what each rule is for)
 
-There are **25 custom rules** in `src/Rules/` plus several **configured built-in** Rector rules. The
+There are **26 custom rules** in `src/Rules/` plus several **configured built-in** Rector rules. The
 **default set** (`config/sets/xoops.php`) registers the behaviour-preserving ones; the **risky set**
 (`config/sets/xoops-risky.php`) the behaviour-changing ones. For the exact, authoritative list, read
 the two set files — this section explains them by domain.
@@ -146,6 +146,7 @@ returns bool). `quoteString()` → `quote()`. The legacy `mysql_*` / `mysqli_*` 
 | `MysqlFunctionToXoopsDbRector` | `mysql_query("SELECT …")` → `$GLOBALS['xoopsDB']->query(…)`; `mysql_query("UPDATE …")` → `…->exec(…)`; `mysqli_error($link)` → `…->error()` | Routes `*_query` to `query`/`exec` by the **SQL keyword**; drops the `$link` arg for connection-first `mysqli_*`. |
 | `QueryFToQueryOrExecRector` | `$db->queryF("SELECT …")` → `$db->query(…)`; `$db->queryF('DELETE FROM ' . $db->prefix('x'))` → `$db->exec(…)` | Same keyword routing for explicit `queryF()`, read through concatenation, interpolation, `sprintf()` and `$sql` assignments in the same scope. SQL it cannot classify stays `queryF()`. A flat `queryF`→`exec` would break SELECTs. |
 | `MysqlSelectDbToXoopsDbRector` | `mysql_select_db($n)` → `mysqli_select_db($GLOBALS['xoopsDB']->conn, $n)` | Fixes a removed PHP-7 function. |
+| `AssignmentBeforeOrExitRector` | `$result = $db->query($sql) \|\| exit('Error');` → `($result = $db->query($sql)) \|\| exit('Error');` | Repairs a mistake: without the parentheses `$result` is only `true` and lists stay empty without a message. Only whole statements with a call on the left and `exit`/`die`, `throw`, `trigger_error()` or `redirect_header()` on the right; calls that return a boolean are left alone. |
 | `HandlerConstructorDbTypeRector` | `function __construct($db)` → `function __construct(\XoopsDatabase $db)`; `$db = null` → `?\XoopsDatabase $db = null` | **Only** on classes extending `XoopsPersistableObjectHandler`/`XoopsObjectHandler` (matches the parent signature). |
 | built-in `RenameMethodRector` (typed) | `XoopsMySQLDatabase`/`XoopsDatabase::quoteString()` → `quote()`; `XoopsObject::makeTareaData4Show()` → `displayTarea()` | Configured in the set. |
 
