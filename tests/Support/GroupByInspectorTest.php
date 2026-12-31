@@ -54,6 +54,7 @@ final class GroupByInspectorTest extends TestCase
             'operator is no alias' => ['SELECT a DIV b, a c FROM t GROUP BY a', ['b']],
             'apostrophe in a comment' => ["SELECT a, b /* user's note */ FROM t WHERE c = 'x' GROUP BY a", ['b']],
             'order by the column behind an alias' => ['SELECT a AS label FROM t GROUP BY label ORDER BY a', []],
+            'grouped sum does not group its parts' => ['SELECT t.a + t.b AS label, b FROM t GROUP BY label', ['b']],
             'column beside a subquery' => ['SELECT (SELECT MAX(b) FROM u WHERE x IN (1, 2)) + c FROM t GROUP BY a', ['c']],
             'as inside a function' => ['SELECT CAST(a AS SIGNED) FROM t GROUP BY CAST(a AS SIGNED)', []],
             'case' => ["SELECT CASE WHEN a = 1 THEN 'x' ELSE 'y' END AS kind FROM t GROUP BY a", []],

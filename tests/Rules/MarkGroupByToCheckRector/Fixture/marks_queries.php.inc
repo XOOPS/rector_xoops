@@ -16,6 +16,19 @@ function counts($db)
     return $db->query('SELECT uid, uname FROM users GROUP BY uid');
 }
 
+$outer = function ($db) {
+    $sql = 'SELECT a, b FROM t';
+    $all = 'SELECT c, d FROM t';
+    $inner = function () use ($sql, $db) {
+        $sql .= ' GROUP BY a';
+        $all .= ' GROUP BY c';
+
+        return [$db->query($sql), $all];
+    };
+
+    return $inner;
+};
+
 ?>
 -----
 <?php
@@ -41,5 +54,19 @@ function counts($db)
     // TODO GROUP BY: MySQL can refuse uname here (error 1055). See https://xoops.github.io/xoops-docs/2.7/module-guide/database/group-by/
     return $db->query('SELECT uid, uname FROM users GROUP BY uid');
 }
+
+$outer = function ($db) {
+    $sql = 'SELECT a, b FROM t';
+    $all = 'SELECT c, d FROM t';
+    $inner = function () use ($sql, $db) {
+        // TODO GROUP BY: MySQL can refuse b here (error 1055). See https://xoops.github.io/xoops-docs/2.7/module-guide/database/group-by/
+        $sql .= ' GROUP BY a';
+        $all .= ' GROUP BY c';
+
+        return [$db->query($sql), $all];
+    };
+
+    return $inner;
+};
 
 ?>

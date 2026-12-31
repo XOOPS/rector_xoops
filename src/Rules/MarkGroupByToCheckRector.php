@@ -59,6 +59,9 @@ final class MarkGroupByToCheckRector extends AbstractRector
     /** @var array<string, array<string, string>> */
     private array $outer = [];
 
+    /** @var array<int, array<string, string>> texts that a closure takes along with use (...) */
+    private array $captured = [];
+
     public function getNodeTypes(): array
     {
         return [Closure::class, Expression::class, Return_::class, Echo_::class, If_::class, While_::class, Do_::class, For_::class, Foreach_::class, Switch_::class];
@@ -67,6 +70,14 @@ final class MarkGroupByToCheckRector extends AbstractRector
     public function refactor(Node $node): ?Node
     {
         if ($node instanceof Closure) {
+            $this->enter($node);
+            $names = [];
+            foreach ($node->uses as $use) {
+                if (!$use->byRef && is_string($use->var->name)) {
+                    $names[$use->var->name] = true;
+                }
+            }
+            $this->captured[$node->getStartFilePos()] = array_intersect_key($this->texts, $names);
             // An inner closure comes later and replaces the number.
             $this->traverseNodesWithCallable($node->stmts, static function (Node $inner) use ($node): ?int {
                 $inner->setAttribute(self::CLOSURE, $node->getStartFilePos());
@@ -110,12 +121,14 @@ final class MarkGroupByToCheckRector extends AbstractRector
     {
         $scope = ScopeFetcher::fetch($node);
         $file = $scope->getFile();
-        $place = $file . '|' . $scope->getClassReflection()?->getName() . '|' . $scope->getFunctionName() . '|' . $node->getAttribute(self::CLOSURE, '');
+        $closure = $node->getAttribute(self::CLOSURE);
+        $place = $file . '|' . $scope->getClassReflection()?->getName() . '|' . $scope->getFunctionName() . '|' . $closure;
         if ($place === $this->place) {
             return;
         }
         $this->outer = str_starts_with($this->place, $file . '|') ? [...$this->outer, $this->place => $this->texts] : [];
-        $this->texts = $this->outer[$place] ?? [];
+        $this->texts = $this->captured[$closure] ?? $this->outer[$place] ?? [];
+        unset($this->captured[$closure]);
         $this->place = $place;
     }
 

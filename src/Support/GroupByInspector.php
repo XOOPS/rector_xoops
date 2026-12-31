@@ -177,7 +177,8 @@ final class GroupByInspector
                 }
                 continue;
             }
-            $sameColumn = self::lastPart($term) === self::lastPart($name);
+            // a + t.b is no column: being grouped by the sum does not group b
+            $sameColumn = preg_match('~^[\w$.]+$~', $term) === 1 && self::lastPart($term) === self::lastPart($name);
             if ($term === $name || ($sameColumn && (!str_contains($term, '.') || !str_contains($name, '.')))) {
                 return true;
             }
