@@ -19,7 +19,7 @@ final class GroupByInspector
 {
     public const UNKNOWN = '@@unknown';
 
-    private const AGGREGATES = '~\b(?:any_value|avg|bit_and|bit_or|bit_xor|count|group_concat|json_arrayagg|json_objectagg|max|min|std|stddev|stddev_pop|stddev_samp|sum|var_pop|var_samp|variance)\s*\(~';
+    private const AGGREGATES = '~\b(?:any_value|avg|bit_and|bit_or|bit_xor|count|group_concat|json_arrayagg|json_objectagg|max|min|std|stddev|stddev_pop|stddev_samp|sum|var_pop|var_samp|variance)\s*(\((?:[^()]++|(?1))*\))~';
 
     private const WORDS = [
         'and', 'as', 'asc', 'between', 'binary', 'case', 'day', 'desc', 'distinct', 'div', 'else', 'end', 'false', 'hour',
@@ -32,14 +32,14 @@ final class GroupByInspector
      */
     public static function refusedColumns(string $sql): array
     {
+        // Quoted text and comments can contain brackets and keywords.
+        $sql = (string) preg_replace('~\'(?:[^\'\\\\]|\\\\.|\'\')*\'|"(?:[^"\\\\]|\\\\.|"")*"~s', "''", $sql);
+        $sql = (string) preg_replace('~/\*.*?\*/|(?:--\s|#)[^\n]*~s', ' ', $sql);
         // An ordinary sentence can contain the same words.
         if (preg_match('~^[\s(]*(?:select|with|insert|replace|create|explain)\b~i', $sql) !== 1) {
             return [];
         }
-
-        // Quoted text can contain brackets and keywords.
-        $sql = (string) preg_replace('~\'(?:[^\'\\\\]|\\\\.|\'\')*\'|"(?:[^"\\\\]|\\\\.|"")*"~s', "''", $sql);
-        if (preg_match_all('~\(|\)|\b(?:select|from|group\s+by|having|order\s+by|limit|union|with\s+rollup|for\s+update)\b~i', $sql, $tokens, PREG_OFFSET_CAPTURE) === false) {
+        if (preg_match_all('~\(|\)|(?<!`)\b(?:select|from|group\s+by|having|order\s+by|limit|union|with\s+rollup|for\s+update)\b(?!`)~i', $sql, $tokens, PREG_OFFSET_CAPTURE) === false) {
             return [];
         }
 
@@ -47,9 +47,14 @@ final class GroupByInspector
         $select = null;
         $outer = [];
         $close = static function (?array $select, int $end) use ($sql, &$refused): void {
-            if (isset($select['columns'], $select['group'])) {
-                $group = substr($sql, $select['group'], ($select['groupEnd'] ?? $end) - $select['group']);
-                $refused = [...$refused, ...self::compare($select['columns'], $group)];
+            if (isset($select['columns'], $select['group by'])) {
+                $select[$select['part']][1] ??= $end;
+                $texts = [];
+                foreach (['group by', 'order by'] as $part) {
+                    [$from, $to] = $select[$part] ?? [0, 0];
+                    $texts[] = substr($sql, $from, $to - $from);
+                }
+                $refused = [...$refused, ...self::compare($select['columns'], ...$texts)];
             }
         };
         foreach ($tokens[0] as [$token, $offset]) {
@@ -69,10 +74,13 @@ final class GroupByInspector
                 $select = null;
             } elseif ($word === 'from') {
                 $select['columns'] ??= substr($sql, $select['start'], $offset - $select['start']);
-            } elseif ($word === 'group by') {
-                $select['group'] = $offset + strlen($token);
-            } elseif (isset($select['group'])) {
-                $select['groupEnd'] ??= $offset;
+            } else {
+                // The next part begins, so the one before it ends.
+                if (isset($select['part'])) {
+                    $select[$select['part']][1] ??= $offset;
+                }
+                $select['part'] = $word;
+                $select[$word] = [$offset + strlen($token)];
             }
         }
         $close($select, strlen($sql));
@@ -83,7 +91,7 @@ final class GroupByInspector
     /**
      * @return list<string>
      */
-    private static function compare(string $columns, string $group): array
+    private static function compare(string $columns, string $group, string $order): array
     {
         $columns = self::split((string) preg_replace('~^\s*(?:distinctrow|distinct|all|sql_calc_found_rows)\b~i', '', $columns));
         $terms = [];
@@ -94,31 +102,47 @@ final class GroupByInspector
         }
 
         $refused = [];
+        $aliases = [];
         foreach ($columns as $column) {
             if (preg_match('~^(?:.+\.)?\*$~s', $column) === 1) {
                 $refused[] = str_contains($column, self::UNKNOWN) ? '*' : $column;
                 continue;
             }
             [$expression, $alias] = self::withoutAlias($column);
-            $expression = self::normalize($expression);
-            if (str_contains($expression, self::UNKNOWN)
-                || str_contains($expression, 'select')
-                || preg_match(self::AGGREGATES, $expression) === 1
-                || in_array($expression, $terms, true)
-                || ($alias !== '' && in_array(self::normalize($alias), $terms, true))
-            ) {
-                continue;
+            if ($alias !== '') {
+                $aliases[] = $alias = self::normalize($alias);
             }
-            // UPPER(name) is fine when name is in the group
-            preg_match_all('~(?<![\w.])[a-z_][\w$]*(?:\.[a-z_][\w$]*)*(?!\s*\(|[\w.])~', $expression, $names);
-            foreach (array_diff($names[0], self::WORDS) as $name) {
-                if (!self::isGrouped($name, $terms)) {
-                    $refused[] = $name;
-                }
+            if ($alias === '' || !in_array($alias, $terms, true)) {
+                $refused = [...$refused, ...self::refusedNames($expression, $terms)];
             }
         }
+        // ORDER BY can also use the names that SELECT gives.
+        foreach (self::split(rtrim($order, "; \t\n\r")) as $expression) {
+            $refused = [...$refused, ...array_diff(self::refusedNames($expression, $terms), $aliases)];
+        }
 
-        return $refused;
+        return array_values(array_unique($refused));
+    }
+
+    /**
+     * @param list<string> $terms
+     *
+     * @return list<string>
+     */
+    private static function refusedNames(string $expression, array $terms): array
+    {
+        // What is inside COUNT() or MAX() is fine.
+        $expression = (string) preg_replace(self::AGGREGATES, '0', self::normalize($expression));
+        if (str_contains($expression, self::UNKNOWN) || preg_match('~\(\s*select\b~', $expression) === 1 || in_array($expression, $terms, true)) {
+            return [];
+        }
+        // UPPER(name) is fine when name is in the group
+        preg_match_all('~(?<![\w.])[a-z_][\w$]*(?:\.[a-z_][\w$]*)*(?!\s*\(|[\w.])~', $expression, $names);
+
+        return array_values(array_filter(
+            array_diff($names[0], self::WORDS),
+            static fn (string $name): bool => !self::isGrouped($name, $terms),
+        ));
     }
 
     /**

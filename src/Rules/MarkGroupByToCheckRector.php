@@ -17,14 +17,16 @@ use PhpParser\Node\FunctionLike;
 use PhpParser\Node\InterpolatedStringPart;
 use PhpParser\Node\Scalar\InterpolatedString;
 use PhpParser\Node\Scalar\String_;
-use PhpParser\Node\Stmt\ClassMethod;
+use PhpParser\Node\Stmt\Do_;
 use PhpParser\Node\Stmt\Echo_;
 use PhpParser\Node\Stmt\Expression;
-use PhpParser\Node\Stmt\Function_;
+use PhpParser\Node\Stmt\For_;
+use PhpParser\Node\Stmt\Foreach_;
 use PhpParser\Node\Stmt\If_;
 use PhpParser\Node\Stmt\Return_;
 use PhpParser\Node\Stmt\While_;
 use PhpParser\NodeVisitor;
+use Rector\PHPStan\ScopeFetcher;
 use Rector\Rector\AbstractRector;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
 use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
@@ -36,6 +38,7 @@ use Xoops\Rector\Support\GroupByInspector;
  *
  * Run it with --dry-run to get a list of the places. It follows a query that is put together in one variable
  * (`$sql = 'SELECT ...'; $sql .= ' GROUP BY ...';`), but not across functions or classes.
+ * When the branches of an if give the variable different texts, the last one counts.
  *
  * @license GPL-2.0-or-later
  */
@@ -47,22 +50,26 @@ final class MarkGroupByToCheckRector extends AbstractRector
     /** @var array<string, string> what is known about the text in each variable */
     private array $texts = [];
 
+    /** The function that $texts belongs to; a closure has variables of its own. */
+    private string $place = '';
+
+    /** @var array<string, array<string, string>> */
+    private array $outer = [];
+
     public function getNodeTypes(): array
     {
-        return [ClassMethod::class, Function_::class, Expression::class, Return_::class, Echo_::class, If_::class, While_::class];
+        return [Expression::class, Return_::class, Echo_::class, If_::class, While_::class, Do_::class, For_::class, Foreach_::class];
     }
 
     public function refactor(Node $node): ?Node
     {
-        if ($node instanceof ClassMethod || $node instanceof Function_) {
-            $this->texts = [];
-
-            return null;
-        }
+        $this->enter($node);
 
         $refused = match (true) {
             $node instanceof Expression => $this->inExpression($node->expr),
-            $node instanceof If_, $node instanceof While_ => $this->inside($node->cond),
+            $node instanceof If_, $node instanceof While_, $node instanceof Do_ => $this->inside($node->cond),
+            $node instanceof For_ => $this->inside([...$node->init, ...$node->cond, ...$node->loop]),
+            $node instanceof Foreach_ => $this->inside($node->expr),
             $node instanceof Echo_ => $this->inside($node->exprs),
             $node instanceof Return_ => $node->expr instanceof Expr ? $this->inside($node->expr) : [],
             default => [],
@@ -80,6 +87,22 @@ final class MarkGroupByToCheckRector extends AbstractRector
         ]);
 
         return $node;
+    }
+
+    /**
+     * Keeps the variables of files, functions and closures apart.
+     */
+    private function enter(Node $node): void
+    {
+        $scope = ScopeFetcher::fetch($node);
+        $file = $scope->getFile();
+        $place = $file . '|' . $scope->getClassReflection()?->getName() . '|' . $scope->getFunctionName() . ($scope->isInAnonymousFunction() ? '|closure' : '');
+        if ($place === $this->place) {
+            return;
+        }
+        $this->outer = str_starts_with($this->place, $file . '|') ? [...$this->outer, $this->place => $this->texts] : [];
+        $this->texts = $this->outer[$place] ?? [];
+        $this->place = $place;
     }
 
     /**

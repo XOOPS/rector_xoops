@@ -41,6 +41,14 @@ final class GroupByInspectorTest extends TestCase
             'unknown group' => ['SELECT a, b FROM t GROUP BY ' . GroupByInspector::UNKNOWN, []],
             'unknown column of one table in the group' => ['SELECT o.a, l.b, c FROM t GROUP BY o.' . GroupByInspector::UNKNOWN, ['l.b']],
             'unknown column' => ['SELECT ' . GroupByInspector::UNKNOWN . '.a, b FROM t GROUP BY c', ['b']],
+            'aggregate and column' => ['SELECT a, SUM(b) + c FROM t GROUP BY a', ['c']],
+            'brackets inside an aggregate' => ['SELECT a, SUM(IF(b > (1 + c), 1, 0)) FROM t GROUP BY a', []],
+            'keyword in backticks' => ['SELECT `limit`, `from`, a FROM t GROUP BY `limit`', ['from', 'a']],
+            'name with select in it' => ['SELECT selected, a FROM t GROUP BY a', ['selected']],
+            'subquery in a column' => ['SELECT a, (SELECT MAX(b) FROM u) FROM t GROUP BY a', []],
+            'comments' => ["/* from (a */ SELECT a, b -- group by b\n FROM t GROUP BY a # , b", ['b']],
+            'order by another column' => ['SELECT a, COUNT(*) AS n FROM t GROUP BY a ORDER BY n DESC, a, c LIMIT 5', ['c']],
+            'having' => ['SELECT a, COUNT(*) AS n FROM t GROUP BY a HAVING n > 1 ORDER BY a', []],
             'case' => ["SELECT CASE WHEN a = 1 THEN 'x' ELSE 'y' END AS kind FROM t GROUP BY a", []],
         ];
     }

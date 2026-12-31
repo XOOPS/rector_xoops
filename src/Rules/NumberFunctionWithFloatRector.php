@@ -45,7 +45,7 @@ final class NumberFunctionWithFloatRector extends AbstractRector
             return null;
         }
         $argument = $node->args[0] ?? null;
-        if (!$argument instanceof Arg || $argument->unpack || $argument->name !== null || $this->isNumber($argument->value)) {
+        if (!$argument instanceof Arg || $argument->unpack || !in_array($argument->name?->name, [null, 'num'], true) || $this->isNumber($argument->value)) {
             return null;
         }
         if (!ScopeFetcher::fetch($node)->isDeclareStrictTypes()) {
