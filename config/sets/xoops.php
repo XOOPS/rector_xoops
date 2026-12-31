@@ -35,6 +35,7 @@ use Xoops\Rector\Rules\ListFetchWithNullRowRector;
 use Xoops\Rector\Rules\MysqlFunctionToXoopsDbRector;
 use Xoops\Rector\Rules\MysqlSelectDbToXoopsDbRector;
 use Xoops\Rector\Rules\NewModuleAdminToXmfRector;
+use Xoops\Rector\Rules\NumberFunctionWithFloatRector;
 use Xoops\Rector\Rules\QueryFToQueryOrExecRector;
 use Xoops\Rector\Rules\RemoveFuncCallRector;
 use Xoops\Rector\Rules\RenameLegacyHttpVarsRector;
@@ -56,6 +57,7 @@ return static function (RectorConfig $rectorConfig): void {
         AssignmentBeforeOrExitRector::class, // $r = $db->query() || exit() kept only true
         WhileListFetchToRowVariableRector::class, // PHP 8.5 warns when false is taken apart
         ListFetchWithNullRowRector::class, // the same for a single row
+        NumberFunctionWithFloatRector::class, // number_format() with text from the database stops in strict files
         CriteriaElementInstanceofRector::class,
         MysqlFunctionToXoopsDbRector::class,
         QueryFToQueryOrExecRector::class,

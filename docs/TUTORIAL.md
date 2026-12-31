@@ -20,7 +20,7 @@ module, what every rule means, and how to write your own rules.
 ## Contents
 
 1. [Why a XOOPS Rector package?](#1-why-a-xoops-rector-package) — the AST-vs-regex rationale
-2. [Install & run on a module](#2-install--run-on-a-module) — prerequisites · `rector.php` · the two sets · standalone sweep
+2. [Install & run on a module](#2-install--run-on-a-module) — prerequisites · `rector.php` · the three sets · standalone sweep
 3. [Rule reference](#3-rule-reference-what-each-rule-is-for) — database · removed PHP · XOOPS API · MyTS & Smarty · risky set · planned Smarty 5
 4. [Writing your own rule](#4-writing-your-own-rule) — anatomy · idempotency · configurable rules · traits · register · test
 5. [Tips for XOOPS module developers](#5-tips-for-xoops-module-developers)
@@ -104,12 +104,13 @@ vendor/bin/rector process             # apply
 **Always dry-run one module first, read the diff, then run the module's test suite / load it with
 `XOOPS_DEBUG` on.** Roll out module-by-module; never run unattended on `system` or `protector`.
 
-### Two sets
+### Three sets
 
 | Set | What it contains | When |
 |---|---|---|
 | `XoopsSetList::XOOPS` | **behaviour-preserving** modernisation (DB API, removed-function fixes, type-only) | default — safe to run |
 | `XoopsSetList::XOOPS_RISKY` | **behaviour-changing** rewrites (input filtering, escaping, output encoding) | opt-in; review every diff |
+| `XoopsSetList::XOOPS_FIND` | writes a comment at places that a person has to look at, changes no code | opt-in; alone with `--dry-run` for a list |
 
 ```php
 // opt into the risky set in addition to the default:
@@ -131,7 +132,7 @@ vendor/bin/rector process /path/to/htdocs/modules/news \
 
 ## 3. Rule reference (what each rule is for)
 
-There are **31 custom rules** in `src/Rules/` plus several **configured built-in** Rector rules. The
+There are **33 custom rules** in `src/Rules/` plus several **configured built-in** Rector rules. The
 **default set** (`config/sets/xoops.php`) registers the behaviour-preserving ones; the **risky set**
 (`config/sets/xoops-risky.php`) the behaviour-changing ones. For the exact, authoritative list, read
 the two set files — this section explains them by domain.
@@ -166,6 +167,8 @@ The SQL keyword classification is shared via the `Xoops\Rector\Support\SqlKeywor
 | `AddAllowedClassesToUnserializeRector` | `unserialize($x)` → `unserialize($x, ['allowed_classes' => false])`, only where the result is used solely in `is_array()` and truthiness tests (a stored object, even inside an array or as an `ArrayObject`, would come back as `__PHP_Incomplete_Class`) |
 | `BooleanLiteralStrictComparisonRector` | `== true/false/null` → `=== …` (both directions), only where the native type of the other side makes both forms equal: a boolean, or an object. `getConfig()`, `getVar()` and untyped values stay loose, because they are 1 or '1' and never true |
 | `WhileListFetchToRowVariableRector` | `while (list($a, $b) = $db->fetchRow($r)) {` → `while ($row = $db->fetchRow($r)) { list($a, $b) = $row;` (PHP 8.5 warns when false is taken apart); not where `$a` or `$b` is read after the loop, because it is null there |
+| `NumberFunctionWithFloatRector` | `number_format($rating, 2)` → `number_format((float) $rating, 2)` in files with strict types; also `round()`, `floor()`, `ceil()` |
+| `MarkGroupByToCheckRector` (`XOOPS_FIND`) | writes `// TODO GROUP BY: …` above queries that MySQL refuses with error 1055 |
 | `ListFetchWithNullRowRector` | `[$a, $b] = $db->fetchRow($r);` → `[$a, $b] = $db->fetchRow($r) ?: [null, null];` |
 | built-in `MultiDirnameRector` | `dirname(dirname(dirname(__DIR__)))` → `dirname(__DIR__, 3)` |
 | built-in `AbsolutizeRequireAndIncludePathRector` | `require './foo.php'` → `require __DIR__ . '/foo.php'` |
