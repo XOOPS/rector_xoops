@@ -33,4 +33,10 @@ final class XoopsSetList
      * Enable in addition to XOOPS only when you will review every diff.
      */
     public const XOOPS_RISKY = __DIR__ . '/../../config/sets/xoops-risky.php';
+
+    /**
+     * Finds places that a person has to look at, and writes a comment there. Changes no code.
+     * Run it with --dry-run to get only a list.
+     */
+    public const XOOPS_FIND = __DIR__ . '/../../config/sets/xoops-find.php';
 }

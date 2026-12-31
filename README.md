@@ -79,8 +79,8 @@ the XOOPS rules even when invoked by a Rector binary installed elsewhere in the 
 
 ## What it does
 
-`xoops/rector-xoops` ships **31 custom rules** plus several configured built-in
-Rector rules, organised into two sets. The set is PHP-level-agnostic — your
+`xoops/rector-xoops` ships **33 custom rules** plus several configured built-in
+Rector rules, organised into three sets. The set is PHP-level-agnostic — your
 `rector.php` picks the PHP target (see *Install* above).
 
 - **`XoopsSetList::XOOPS`** (default, behaviour-preserving) — the XOOPS 2.7 DB API
@@ -103,6 +103,12 @@ Rector rules, organised into two sets. The set is PHP-level-agnostic — your
 ->withSets([XoopsSetList::XOOPS, XoopsSetList::XOOPS_RISKY]) // risky is opt-in
 ```
 
+- **`XoopsSetList::XOOPS_FIND`** (opt-in, changes no code) — finds queries with `GROUP BY` that MySQL
+  can refuse in its standard settings, and writes a comment above them. With `--dry-run` you get only the list.
+  The list is a help, not a proof: look at each query before you change it.
+  [Repair Lists That Use GROUP BY](https://xoops.github.io/xoops-docs/2.7/module-guide/database/group-by/)
+  explains the repair.
+
 **Not in the default set:** the ModuleAdmin `render*`→`display*` renames (opt-in — not
 behaviour-preserving when the return value is captured), and the future Smarty 4→5
 `XOOPS_SMARTY5` set (planned, not shipped).
@@ -119,7 +125,7 @@ behaviour-preserving when the return value is captured), and the future Smarty 4
 ```
 composer.json                 package + PSR-4 autoload ("Xoops\Rector\\" => src/)
 src/Set/XoopsSetList.php       XoopsSetList::XOOPS → config/sets/xoops.php
-src/Rules/*.php                the 31 custom rule classes (one per file, Xoops\Rector\Rules\*)
+src/Rules/*.php                the 33 custom rule classes (one per file, Xoops\Rector\Rules\*)
 src/Support/*.php              shared detector traits (SqlKeywordDetector, MytsReceiverDetector)
 config/sets/xoops.php          the reusable rule set (no paths/PHP-sets)
 rector-xoops.php              standalone full-sweep config (php84 + example paths)
@@ -135,6 +141,7 @@ rector.php / phpstan.neon.dist / .php-cs-fixer.dist.php   the package's own QA
 2. **Per-call judgement** (e.g. "use `getVar('n')` for HTML fields)? Leave it as a
    documented lesson — it can't be automated safely.
 3. **Detection-only** (e.g. "no new `global $xoopsDB`")? Make it a PHPStan rule, not Rector.
+   `MarkGroupByToCheckRector` is the exception: it leaves a comment at the place, so the list is not lost.
 
 ## License
 

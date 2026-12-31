@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `NumberFunctionWithFloatRector`: the database returns numbers as text, and `number_format($rating, 2)` stops with a
+  TypeError in a file with strict types. The rule writes `number_format((float) $rating, 2)`, also for `round()`,
+  `floor()` and `ceil()`. Values that are known to be numbers, and files without strict types, stay as they are.
+- `MarkGroupByToCheckRector` in the new set `XoopsSetList::XOOPS_FIND`: MySQL refuses `SELECT * ... GROUP BY id` in
+  its standard settings (error 1055). The rule writes a comment above such queries and changes no code, because only a
+  person knows which row of a group the page needs. Run the set with `--dry-run` to get only a list.
+  Look at each query: some are fine, because the rule does not know the keys of a table, and a query that is put
+  together in several variables can be missing.
 - `AssignmentBeforeOrExitRector`: `$result = $db->query($sql) || exit('Error');` stores only `true`, because `||`
   binds tighter than `=`, so the code that reads `$result` gets no rows and no message appears. The rule writes
   `($result = $db->query($sql)) || exit('Error');`. It covers `exit`/`die`, `throw`, `trigger_error()` and
