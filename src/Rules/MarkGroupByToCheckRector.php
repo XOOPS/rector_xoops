@@ -11,6 +11,7 @@ use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\Assign;
 use PhpParser\Node\Expr\AssignOp\Concat as AppendText;
 use PhpParser\Node\Expr\BinaryOp\Concat;
+use PhpParser\Node\Expr\Closure;
 use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\FunctionLike;
@@ -46,6 +47,7 @@ use Xoops\Rector\Support\GroupByInspector;
 final class MarkGroupByToCheckRector extends AbstractRector
 {
     private const MARK = 'TODO GROUP BY:';
+    private const CLOSURE = 'xoops_closure';
     private const GUIDE = 'https://xoops.github.io/xoops-docs/2.7/module-guide/database/group-by/';
 
     /** @var array<string, string> what is known about the text in each variable */
@@ -59,11 +61,21 @@ final class MarkGroupByToCheckRector extends AbstractRector
 
     public function getNodeTypes(): array
     {
-        return [Expression::class, Return_::class, Echo_::class, If_::class, While_::class, Do_::class, For_::class, Foreach_::class, Switch_::class];
+        return [Closure::class, Expression::class, Return_::class, Echo_::class, If_::class, While_::class, Do_::class, For_::class, Foreach_::class, Switch_::class];
     }
 
     public function refactor(Node $node): ?Node
     {
+        if ($node instanceof Closure) {
+            // An inner closure comes later and replaces the number.
+            $this->traverseNodesWithCallable($node->stmts, static function (Node $inner) use ($node): ?int {
+                $inner->setAttribute(self::CLOSURE, $node->getStartFilePos());
+
+                return null;
+            });
+
+            return null;
+        }
         $this->enter($node);
 
         $refused = match (true) {
@@ -98,7 +110,7 @@ final class MarkGroupByToCheckRector extends AbstractRector
     {
         $scope = ScopeFetcher::fetch($node);
         $file = $scope->getFile();
-        $place = $file . '|' . $scope->getClassReflection()?->getName() . '|' . $scope->getFunctionName() . ($scope->isInAnonymousFunction() ? '|closure' : '');
+        $place = $file . '|' . $scope->getClassReflection()?->getName() . '|' . $scope->getFunctionName() . '|' . $node->getAttribute(self::CLOSURE, '');
         if ($place === $this->place) {
             return;
         }
@@ -120,10 +132,9 @@ final class MarkGroupByToCheckRector extends AbstractRector
                 $this->texts[$name] = $before . ($text ?? GroupByInspector::UNKNOWN);
 
                 // What was wrong before this line has its mark already.
-                return array_values(array_diff(
-                    GroupByInspector::refusedColumns($this->texts[$name]),
-                    GroupByInspector::refusedColumns($before),
-                ));
+                $new = array_diff(GroupByInspector::refusedColumns($this->texts[$name]), GroupByInspector::refusedColumns($before));
+
+                return array_values(array_unique([...$new, ...$this->inside($expr->expr)]));
             }
             unset($this->texts[$name]);
             if ($text !== null) {

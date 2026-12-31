@@ -44,8 +44,11 @@ final class GroupByInspector
             return [];
         }
         // Quoted text and comments can contain brackets and keywords.
-        $sql = (string) preg_replace('~\'(?:[^\'\\\\]|\\\\.|\'\')*\'|"(?:[^"\\\\]|\\\\.|"")*"~s', "''", $sql);
-        $sql = (string) preg_replace('~/\*.*?\*/|(?:--\s|#)[^\n]*~s', ' ', $sql);
+        $sql = (string) preg_replace_callback(
+            '~\'(?:[^\'\\\\]|\\\\.|\'\')*\'|"(?:[^"\\\\]|\\\\.|"")*"|/\*.*?\*/|(?:--\s|#)[^\n]*~s',
+            static fn (array $match): string => in_array($match[0][0], ["'", '"'], true) ? "''" : ' ',
+            $sql,
+        );
         if (preg_match_all('~\(|\)|(?<!`)\b(?:select|from|group\s+by|having|order\s+by|limit|union|with\s+rollup|for\s+update)\b(?!`)~i', $sql, $tokens, PREG_OFFSET_CAPTURE) === false) {
             return [];
         }
@@ -121,6 +124,9 @@ final class GroupByInspector
             }
             if ($alias === '' || !in_array($alias, $terms, true)) {
                 $refused = [...$refused, ...self::refusedNames($expression, $terms)];
+            } else {
+                // GROUP BY label, with "a AS label", also groups by a
+                $terms[] = self::normalize($expression);
             }
         }
         // ORDER BY can also use the names that SELECT gives.
@@ -142,7 +148,9 @@ final class GroupByInspector
         preg_match_all('~`(\w+)`~', strtolower($expression), $quoted);
         // What is inside COUNT() or MAX() is fine.
         $expression = (string) preg_replace(self::AGGREGATES, '0', self::normalize($expression));
-        if (str_contains($expression, self::UNKNOWN) || preg_match('~\(\s*select\b~', $expression) === 1 || in_array($expression, $terms, true)) {
+        // A query in brackets was checked for itself.
+        $expression = (string) preg_replace('~\(\s*select\b(?:[^()]++|(\((?:[^()]++|(?1))*\)))*\)~', '0', $expression);
+        if (str_contains($expression, self::UNKNOWN) || in_array($expression, $terms, true)) {
             return [];
         }
         // UPPER(name) is fine when name is in the group
@@ -188,7 +196,7 @@ final class GroupByInspector
      */
     private static function withoutAlias(string $column): array
     {
-        if (preg_match('~^(.+)\s+as\s+(\S+)$~is', $column, $match) === 1) {
+        if (preg_match('~^(.+)\s+as\s+(`[^`]+`|\'\'|\w+)$~is', $column, $match) === 1) {
             return [$match[1], $match[2]];
         }
         // a DIV b has no alias
