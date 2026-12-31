@@ -49,6 +49,9 @@ final class GroupByInspectorTest extends TestCase
             'comments' => ["/* from (a */ SELECT a, b -- group by b\n FROM t GROUP BY a # , b", ['b']],
             'order by another column' => ['SELECT a, COUNT(*) AS n FROM t GROUP BY a ORDER BY n DESC, a, c LIMIT 5', ['c']],
             'having' => ['SELECT a, COUNT(*) AS n FROM t GROUP BY a HAVING n > 1 ORDER BY a', []],
+            'comment with a keyword before the query' => ['/* select it */ SELECT a, b FROM t GROUP BY a', ['b']],
+            'column with the name of a word' => ['SELECT `year`, a FROM t GROUP BY a', ['year']],
+            'operator is no alias' => ['SELECT a DIV b, a c FROM t GROUP BY a', ['b']],
             'case' => ["SELECT CASE WHEN a = 1 THEN 'x' ELSE 'y' END AS kind FROM t GROUP BY a", []],
         ];
     }

@@ -104,7 +104,8 @@ Rector rules, organised into three sets. The set is PHP-level-agnostic — your
 ```
 
 - **`XoopsSetList::XOOPS_FIND`** (opt-in, changes no code) — finds queries with `GROUP BY` that MySQL
-  refuses in its standard settings, and writes a comment above them. With `--dry-run` you get only the list.
+  can refuse in its standard settings, and writes a comment above them. With `--dry-run` you get only the list.
+  The list is a help, not a proof: look at each query before you change it.
   [Repair Lists That Use GROUP BY](https://xoops.github.io/xoops-docs/2.7/module-guide/database/group-by/)
   explains the repair.
 

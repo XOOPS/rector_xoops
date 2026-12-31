@@ -28,17 +28,24 @@ final class GroupByInspector
     ];
 
     /**
+     * An ordinary sentence can contain the same words, but it does not begin like a query.
+     */
+    public static function isQuery(string $text): bool
+    {
+        return preg_match('~^(?:[\s(]|/\*.*?\*/|(?:--\s|#)[^\n]*\n)*(?:select|with|insert|replace|create|explain)\b~is', $text) === 1;
+    }
+
+    /**
      * @return list<string> the columns as they are written, "*" for all of them
      */
     public static function refusedColumns(string $sql): array
     {
+        if (!self::isQuery($sql)) {
+            return [];
+        }
         // Quoted text and comments can contain brackets and keywords.
         $sql = (string) preg_replace('~\'(?:[^\'\\\\]|\\\\.|\'\')*\'|"(?:[^"\\\\]|\\\\.|"")*"~s', "''", $sql);
         $sql = (string) preg_replace('~/\*.*?\*/|(?:--\s|#)[^\n]*~s', ' ', $sql);
-        // An ordinary sentence can contain the same words.
-        if (preg_match('~^[\s(]*(?:select|with|insert|replace|create|explain)\b~i', $sql) !== 1) {
-            return [];
-        }
         if (preg_match_all('~\(|\)|(?<!`)\b(?:select|from|group\s+by|having|order\s+by|limit|union|with\s+rollup|for\s+update)\b(?!`)~i', $sql, $tokens, PREG_OFFSET_CAPTURE) === false) {
             return [];
         }
@@ -131,6 +138,8 @@ final class GroupByInspector
      */
     private static function refusedNames(string $expression, array $terms): array
     {
+        // `year` is a column, YEAR is not
+        preg_match_all('~`(\w+)`~', strtolower($expression), $quoted);
         // What is inside COUNT() or MAX() is fine.
         $expression = (string) preg_replace(self::AGGREGATES, '0', self::normalize($expression));
         if (str_contains($expression, self::UNKNOWN) || preg_match('~\(\s*select\b~', $expression) === 1 || in_array($expression, $terms, true)) {
@@ -140,7 +149,7 @@ final class GroupByInspector
         preg_match_all('~(?<![\w.])[a-z_][\w$]*(?:\.[a-z_][\w$]*)*(?!\s*\(|[\w.])~', $expression, $names);
 
         return array_values(array_filter(
-            array_diff($names[0], self::WORDS),
+            array_diff($names[0], array_diff(self::WORDS, $quoted[1])),
             static fn (string $name): bool => !self::isGrouped($name, $terms),
         ));
     }
@@ -179,9 +188,15 @@ final class GroupByInspector
      */
     private static function withoutAlias(string $column): array
     {
-        $pattern = '~^(.*[\w`)\'])\s+(?:as\s+)?(`[^`]+`|\'\'|[a-z_]\w*)$~is';
-        if (preg_match($pattern, $column, $match) === 1 && strtolower($match[2]) !== 'end') {
+        if (preg_match('~^(.+)\s+as\s+(\S+)$~is', $column, $match) === 1) {
             return [$match[1], $match[2]];
+        }
+        // a DIV b has no alias
+        $isAlias = preg_match('~^(.*?([\w`)\']+))\s+(`[^`]+`|\'\'|[a-z_]\w*)$~is', $column, $match) === 1
+            && strtolower($match[3]) !== 'end'
+            && !in_array(strtolower($match[2]), array_diff(self::WORDS, ['end', 'false', 'null', 'true']), true);
+        if ($isAlias) {
+            return [$match[1], $match[3]];
         }
 
         return [$column, ''];

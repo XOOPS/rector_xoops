@@ -44,8 +44,8 @@ final class NumberFunctionWithFloatRector extends AbstractRector
         if (!$node instanceof FuncCall || !$this->isNames($node, self::FUNCTIONS)) {
             return null;
         }
-        $argument = $node->args[0] ?? null;
-        if (!$argument instanceof Arg || $argument->unpack || !in_array($argument->name?->name, [null, 'num'], true) || $this->isNumber($argument->value)) {
+        $argument = $this->numberOf($node);
+        if ($argument === null || $this->isNumber($argument->value)) {
             return null;
         }
         if (!ScopeFetcher::fetch($node)->isDeclareStrictTypes()) {
@@ -54,6 +54,20 @@ final class NumberFunctionWithFloatRector extends AbstractRector
         $argument->value = new Double($argument->value, ['kind' => Double::KIND_FLOAT]);
 
         return $node;
+    }
+
+    private function numberOf(FuncCall $call): ?Arg
+    {
+        foreach ($call->args as $position => $argument) {
+            if (!$argument instanceof Arg || $argument->unpack) {
+                return null;
+            }
+            if ($argument->name?->name === 'num' || ($position === 0 && $argument->name === null)) {
+                return $argument;
+            }
+        }
+
+        return null;
     }
 
     private function isNumber(Expr $expr): bool

@@ -168,7 +168,7 @@ The SQL keyword classification is shared via the `Xoops\Rector\Support\SqlKeywor
 | `BooleanLiteralStrictComparisonRector` | `== true/false/null` → `=== …` (both directions), only where the native type of the other side makes both forms equal: a boolean, or an object. `getConfig()`, `getVar()` and untyped values stay loose, because they are 1 or '1' and never true |
 | `WhileListFetchToRowVariableRector` | `while (list($a, $b) = $db->fetchRow($r)) {` → `while ($row = $db->fetchRow($r)) { list($a, $b) = $row;` (PHP 8.5 warns when false is taken apart); not where `$a` or `$b` is read after the loop, because it is null there |
 | `NumberFunctionWithFloatRector` | `number_format($rating, 2)` → `number_format((float) $rating, 2)` in files with strict types; also `round()`, `floor()`, `ceil()` |
-| `MarkGroupByToCheckRector` (`XOOPS_FIND`) | writes `// TODO GROUP BY: …` above queries that MySQL refuses with error 1055 |
+| `MarkGroupByToCheckRector` (`XOOPS_FIND`) | writes `// TODO GROUP BY: …` above queries that MySQL can refuse with error 1055; look at each one, some are fine |
 | `ListFetchWithNullRowRector` | `[$a, $b] = $db->fetchRow($r);` → `[$a, $b] = $db->fetchRow($r) ?: [null, null];` |
 | built-in `MultiDirnameRector` | `dirname(dirname(dirname(__DIR__)))` → `dirname(__DIR__, 3)` |
 | built-in `AbsolutizeRequireAndIncludePathRector` | `require './foo.php'` → `require __DIR__ . '/foo.php'` |

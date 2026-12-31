@@ -24,6 +24,7 @@ use PhpParser\Node\Stmt\For_;
 use PhpParser\Node\Stmt\Foreach_;
 use PhpParser\Node\Stmt\If_;
 use PhpParser\Node\Stmt\Return_;
+use PhpParser\Node\Stmt\Switch_;
 use PhpParser\Node\Stmt\While_;
 use PhpParser\NodeVisitor;
 use Rector\PHPStan\ScopeFetcher;
@@ -58,7 +59,7 @@ final class MarkGroupByToCheckRector extends AbstractRector
 
     public function getNodeTypes(): array
     {
-        return [Expression::class, Return_::class, Echo_::class, If_::class, While_::class, Do_::class, For_::class, Foreach_::class];
+        return [Expression::class, Return_::class, Echo_::class, If_::class, While_::class, Do_::class, For_::class, Foreach_::class, Switch_::class];
     }
 
     public function refactor(Node $node): ?Node
@@ -67,7 +68,8 @@ final class MarkGroupByToCheckRector extends AbstractRector
 
         $refused = match (true) {
             $node instanceof Expression => $this->inExpression($node->expr),
-            $node instanceof If_, $node instanceof While_, $node instanceof Do_ => $this->inside($node->cond),
+            $node instanceof If_ => $this->inside([$node->cond, ...array_column($node->elseifs, 'cond')]),
+            $node instanceof While_, $node instanceof Do_, $node instanceof Switch_ => $this->inside($node->cond),
             $node instanceof For_ => $this->inside([...$node->init, ...$node->cond, ...$node->loop]),
             $node instanceof Foreach_ => $this->inside($node->expr),
             $node instanceof Echo_ => $this->inside($node->exprs),
@@ -126,8 +128,6 @@ final class MarkGroupByToCheckRector extends AbstractRector
             unset($this->texts[$name]);
             if ($text !== null) {
                 $this->texts[$name] = $text;
-
-                return GroupByInspector::refusedColumns($text);
             }
         }
 
@@ -148,7 +148,8 @@ final class MarkGroupByToCheckRector extends AbstractRector
             }
             // A variable alone was checked where it got its text.
             $text = $node instanceof Expr && !$node instanceof Variable ? $this->textOf($node) : null;
-            if ($text === null) {
+            // In '<p>' . $db->getOne('SELECT ...') . '</p>', the query is further inside.
+            if ($text === null || !GroupByInspector::isQuery($text)) {
                 return null;
             }
             $refused = [...$refused, ...GroupByInspector::refusedColumns($text)];
@@ -184,7 +185,11 @@ final class MarkGroupByToCheckRector extends AbstractRector
         if ($expr instanceof FuncCall && $this->isName($expr, 'sprintf') && ($expr->args[0] ?? null) instanceof Arg) {
             $format = $this->textOf($expr->args[0]->value);
 
-            return $format === null ? null : str_replace('%%', '%', (string) preg_replace('~%(?:\d+\$)?[-+0]*\d*(?:\.\d+)?[a-zA-Z]~', GroupByInspector::UNKNOWN, $format));
+            return $format === null ? null : preg_replace_callback(
+                '~%%|%(?:\d+\$)?[-+0]*\d*(?:\.\d+)?[a-zA-Z]~',
+                static fn (array $match): string => $match[0] === '%%' ? '%' : GroupByInspector::UNKNOWN,
+                $format,
+            );
         }
 
         return null;
